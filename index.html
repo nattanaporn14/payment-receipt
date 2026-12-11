@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horizon Travel - ระบบจองทริปและออกใบเสร็จรับเงิน</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter, Noto Sans Thai, Noto Sans SC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Thai"', '"Inter"', '"Noto Sans SC"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Print Styles for A4 Receipt */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #receipt-modal, #receipt-printable-area, #receipt-printable-area * {
+                visibility: visible;
+            }
+            #receipt-modal {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+            }
+            #receipt-printable-area {
+                box-shadow: none !important;
+                border: none !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 15mm !important;
+                margin: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- Header Navigation -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <!-- Brand Logo -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+                    <i data-lucide="plane-takeoff" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl tracking-tight text-slate-900 leading-none" data-i18n="appTitle">Horizon Travel</h1>
+                    <p class="text-xs text-slate-500 mt-0.5 hidden sm:block" data-i18n="appSubtitle">ระบบจองทริปท่องเที่ยวและออกใบเสร็จรับเงิน</p>
+                </div>
+            </div>
+
+            <!-- Right Controls: Language Switcher & Mobile Cart Trigger -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Language Switcher -->
+                <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button onclick="setLanguage('th')" id="lang-btn-th" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-1">
+                        <span>🇹🇭</span> <span>ไทย</span>
+                    </button>
+                    <button onclick="setLanguage('en')" id="lang-btn-en" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-1">
+                        <span>🇬🇧</span> <span>EN</span>
+                    </button>
+                    <button onclick="setLanguage('zh')" id="lang-btn-zh" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-1">
+                        <span>🇨🇳</span> <span>中文</span>
+                    </button>
+                </div>
+
+                <!-- Mobile Scroll to Checkout Button -->
+                <button onclick="scrollToCheckout()" class="lg:hidden relative p-2.5 rounded-xl bg-brand-600 text-white hover:bg-brand-700 transition shadow-sm">
+                    <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+                    <span id="mobile-cart-badge" class="absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-white">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Layout -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 no-print">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            <!-- Left Column: Destinations Catalog (8 cols on lg) -->
+            <div class="lg:col-span-8 space-y-6">
+                
+                <!-- Hero Banner -->
+                <div class="relative rounded-2xl overflow-hidden bg-gradient-to-r from-slate-900 via-brand-900 to-indigo-900 text-white p-6 sm:p-8 shadow-lg">
+                    <div class="relative z-10 max-w-2xl">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-white/15 backdrop-blur-sm text-brand-100 mb-3 border border-white/10">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            <span data-i18n="heroBadge">55 จุดหมายปลายทางยอดนิยมในเอเชีย</span>
+                        </span>
+                        <h2 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2" data-i18n="heroTitle">เลือกเส้นทางท่องเที่ยวในฝันของคุณ</h2>
+                        <p class="text-sm sm:text-base text-slate-200/90 leading-relaxed" data-i18n="heroDesc">เลือกเมืองท่องเที่ยวที่คุณต้องการ กำหนดวันเดินทางและชำระเงินเพื่อรับใบเสร็จรับเงินอย่างเป็นทางการได้ทันที รองรับ 3 ภาษา</p>
+                    </div>
+                    <!-- Decorative background icon -->
+                    <i data-lucide="globe" class="absolute -right-8 -bottom-8 w-48 h-48 text-white/5 pointer-events-none"></i>
+                </div>
+
+                <!-- Search & Category Filter Bar -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+                    <!-- Search Input -->
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" oninput="handleSearch(this.value)" 
+                            class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+                            placeholder="ค้นหาชื่อเมือง หรือประเทศ...">
+                    </div>
+
+                    <!-- Category Tabs -->
+                    <div id="category-tabs" class="flex items-center gap-2 overflow-x-auto pb-1">
+                        <!-- Rendered dynamically via JS -->
+                    </div>
+                </div>
+
+                <!-- Results Count -->
+                <div class="flex items-center justify-between text-sm text-slate-500 px-1">
+                    <span id="results-count">แสดง 55 สถานที่ท่องเที่ยว</span>
+                </div>
+
+                <!-- Destinations Grid -->
+                <div id="destinations-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                    <!-- Destination cards injected via JS -->
+                </div>
+            </div>
+
+            <!-- Right Column: Booking Cart & Payment Form (4 cols on lg) -->
+            <div id="checkout-section" class="lg:col-span-4 lg:sticky lg:top-24 space-y-6">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
+                    <!-- Card Header -->
+                    <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="receipt" class="w-5 h-5 text-brand-400"></i>
+                            <h3 class="font-semibold text-base" data-i18n="bookingSummary">รายการจองและชำระเงิน</h3>
+                        </div>
+                        <span id="cart-count-pill" class="bg-brand-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">0</span>
+                    </div>
+
+                    <div class="p-5 space-y-5">
+                        <!-- Selected Items List -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="selectedDestinations">สถานที่ที่เลือก</span>
+                                <button onclick="clearCart()" id="clear-cart-btn" class="text-xs text-rose-500 hover:text-rose-600 font-medium hidden" data-i18n="clearAll">ล้างทั้งหมด</button>
+                            </div>
+                            
+                            <div id="cart-items-container" class="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                                <!-- Empty State or Cart Items -->
+                            </div>
+                        </div>
+
+                        <hr class="border-slate-100">
+
+                        <!-- Trip Details: Travelers & Date -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1" data-i18n="travelersLabel">จำนวนผู้เดินทาง (ท่าน)</label>
+                                <div class="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                                    <button type="button" onclick="updateTravelers(-1)" class="px-3 py-2 text-slate-600 hover:bg-slate-200 transition font-bold">-</button>
+                                    <input type="number" id="travelers-input" value="1" min="1" max="50" onchange="setTravelers(this.value)" class="w-full text-center bg-transparent text-sm font-semibold focus:outline-none">
+                                    <button type="button" onclick="updateTravelers(1)" class="px-3 py-2 text-slate-600 hover:bg-slate-200 transition font-bold">+</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1" data-i18n="travelDateLabel">วันที่เดินทาง</label>
+                                <input type="date" id="travel-date" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            </div>
+                        </div>
+
+                        <!-- Customer Information -->
+                        <div class="space-y-3">
+                            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="customerInfo">ข้อมูลผู้จอง / ออกใบเสร็จ</span>
+                            <div>
+                                <input type="text" id="cust-name" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white" placeholder="ชื่อ - นามสกุล">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <input type="email" id="cust-email" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white" placeholder="อีเมล (Email)">
+                                <input type="tel" id="cust-phone" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white" placeholder="เบอร์โทรศัพท์">
+                            </div>
+                        </div>
+
+                        <!-- Payment Method -->
+                        <div class="space-y-2">
+                            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="paymentMethod">วิธีการชำระเงิน</span>
+                            <div class="grid grid-cols-3 gap-2">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="payment_method" value="credit_card" checked class="peer sr-only">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 peer-checked:border-brand-500 peer-checked:bg-brand-50/70 peer-checked:text-brand-700 text-center transition flex flex-col items-center gap-1">
+                                        <i data-lucide="credit-card" class="w-4 h-4"></i>
+                                        <span class="text-[11px] font-medium leading-tight" data-i18n="payCard">บัตรเครดิต</span>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="payment_method" value="promptpay" class="peer sr-only">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 peer-checked:border-brand-500 peer-checked:bg-brand-50/70 peer-checked:text-brand-700 text-center transition flex flex-col items-center gap-1">
+                                        <i data-lucide="qr-code" class="w-4 h-4"></i>
+                                        <span class="text-[11px] font-medium leading-tight" data-i18n="payTransfer">โอน / QR</span>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="payment_method" value="alipay_wechat" class="peer sr-only">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 peer-checked:border-brand-500 peer-checked:bg-brand-50/70 peer-checked:text-brand-700 text-center transition flex flex-col items-center gap-1">
+                                        <i data-lucide="wallet" class="w-4 h-4"></i>
+                                        <span class="text-[11px] font-medium leading-tight">Alipay / WeChat</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Price Breakdown -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 space-y-1.5 text-sm">
+                            <div class="flex justify-between text-slate-600">
+                                <span data-i18n="subtotal">ราคารวม (Subtotal)</span>
+                                <span id="summary-subtotal" class="font-medium">฿0.00</span>
+                            </div>
+                            <div class="flex justify-between text-slate-600">
+                                <span data-i18n="vatLabel">ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
+                                <span id="summary-vat" class="font-medium">฿0.00</span>
+                            </div>
+                            <div class="border-t border-slate-200 pt-2 mt-2 flex justify-between items-baseline">
+                                <span class="font-bold text-slate-900" data-i18n="grandTotal">ยอดชำระสุทธิ</span>
+                                <span id="summary-total" class="text-lg font-bold text-brand-600">฿0.00</span>
+                            </div>
+                        </div>
+
+                        <!-- Pay Now Button -->
+                        <button onclick="processPayment()" class="w-full py-3.5 px-4 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-700 hover:to-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-brand-500/25 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+                            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                            <span data-i18n="payNowBtn">ชำระเงินและออกใบเสร็จ</span>
+                        </button>
+
+                        <!-- View Last Receipt Button (Visible after at least 1 payment) -->
+                        <button id="reopen-receipt-btn" onclick="openReceiptModal()" class="hidden w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm rounded-xl transition flex items-center justify-center gap-2">
+                            <i data-lucide="file-text" class="w-4 h-4"></i>
+                            <span data-i18n="viewLastReceipt">ดูใบเสร็จรับเงินล่าสุด</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Official Receipt Modal -->
+    <div id="receipt-modal" class="fixed inset-0 z-50 hidden bg-slate-900/75 backdrop-blur-sm overflow-y-auto p-4 sm:p-6 flex items-start justify-center">
+        <div class="w-full max-w-3xl my-auto space-y-4">
+            
+            <!-- Modal Top Action Bar (Hidden on Print) -->
+            <div class="bg-white/95 backdrop-blur px-4 py-3 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-3 no-print">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500" data-i18n="receiptLangLabel">ภาษาใบเสร็จ:</span>
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button onclick="setLanguage('th')" id="modal-lang-th" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition">🇹🇭 ไทย</button>
+                        <button onclick="setLanguage('en')" id="modal-lang-en" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition">🇬🇧 EN</button>
+                        <button onclick="setLanguage('zh')" id="modal-lang-zh" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition">🇨🇳 中文</button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="window.print()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span data-i18n="printReceipt">พิมพ์ / บันทึก PDF</span>
+                    </button>
+                    <button onclick="closeReceiptModal()" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Printable A4 Receipt Paper -->
+            <div id="receipt-printable-area" class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 sm:p-10 text-slate-800">
+                
+                <!-- Receipt Header -->
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-6 border-b-2 border-slate-800 pb-6">
+                    <div>
+                        <div class="flex items-center gap-2.5 mb-2">
+                            <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center">
+                                <i data-lucide="plane-takeoff" class="w-5 h-5"></i>
+                            </div>
+                            <span class="text-xl font-bold tracking-tight text-slate-900">HORIZON TRAVEL CO., LTD.</span>
+                        </div>
+                        <p class="text-xs text-slate-500 leading-relaxed" data-i18n="companyAddress">
+                            999 อาคารฮอไรซันทาวเวอร์ ชั้น 18 ถนนสุขุมวิท กรุงเทพฯ 10110<br>
+                            เลขประจำตัวผู้เสียภาษี: 0105568099881 | โทร: +66 2-888-9999
+                        </p>
+                    </div>
+                    <div class="sm:text-right">
+                        <div class="inline-block px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold uppercase tracking-wider mb-2" data-i18n="paidStamp">
+                            ชำระเงินเรียบร้อยแล้ว / PAID
+                        </div>
+                        <h2 class="text-2xl font-bold text-slate-900 tracking-tight" data-i18n="receiptTitle">ใบเสร็จรับเงิน / ใบกำกับภาษี</h2>
+                        <p class="text-xs text-slate-500 mt-1">
+                            <span data-i18n="receiptNoLabel">เลขที่ใบเสร็จ:</span> <strong id="rec-number" class="text-slate-800">INV-20260001</strong>
+                        </p>
+                        <p class="text-xs text-slate-500">
+                            <span data-i18n="receiptDateLabel">วันที่ออกใบเสร็จ:</span> <strong id="rec-issue-date" class="text-slate-800">-</strong>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Customer & Booking Meta Info -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6 border-b border-slate-200 text-sm">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2" data-i18n="billedTo">ข้อมูลลูกค้า (Billed To)</h4>
+                        <p id="rec-cust-name" class="font-bold text-slate-900 text-base">-</p>
+                        <p class="text-slate-600 text-xs mt-1"><span data-i18n="emailShort">อีเมล:</span> <span id="rec-cust-email">-</span></p>
+                        <p class="text-slate-600 text-xs mt-0.5"><span data-i18n="phoneShort">เบอร์โทร:</span> <span id="rec-cust-phone">-</span></p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2" data-i18n="tripMeta">รายละเอียดการเดินทาง</h4>
+                        <div class="space-y-1 text-xs">
+                            <div class="flex justify-between">
+                                <span class="text-slate-500" data-i18n="travelDateLabel">วันที่เดินทาง:</span>
+                                <span id="rec-travel-date" class="font-semibold text-slate-800">-</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500" data-i18n="travelersLabel">จำนวนผู้เดินทาง:</span>
+                                <span id="rec-travelers" class="font-semibold text-slate-800">-</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500" data-i18n="paymentMethod">วิธีการชำระเงิน:</span>
+                                <span id="rec-payment-method" class="font-semibold text-slate-800">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Items Table -->
+                <div class="py-6">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b-2 border-slate-200 text-xs font-bold uppercase text-slate-500">
+                                <th class="py-3 pr-2 w-10">#</th>
+                                <th class="py-3 px-2" data-i18n="colDestination">รายการแพ็กเกจสถานที่ท่องเที่ยว</th>
+                                <th class="py-3 px-2 text-right" data-i18n="colUnitPrice">ราคา/ท่าน</th>
+                                <th class="py-3 px-2 text-center" data-i18n="colPax">จำนวน</th>
+                                <th class="py-3 pl-2 text-right" data-i18n="colAmount">จำนวนเงิน</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rec-items-tbody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Receipt rows rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Totals & Footer -->
+                <div class="border-t-2 border-slate-200 pt-6 flex flex-col sm:flex-row justify-between items-start gap-6">
+                    <div class="text-xs text-slate-500 max-w-sm space-y-1.5">
+                        <p class="font-semibold text-slate-700" data-i18n="termsTitle">หมายเหตุและเงื่อนไข:</p>
+                        <p data-i18n="termsDesc">เอกสารฉบับนี้ออกโดยระบบอัตโนมัติและถือเป็นหลักฐานการชำระเงินที่สมบูรณ์ กรุณาแสดงใบเสร็จนี้แก่เจ้าหน้าที่ในวันเดินทาง</p>
+                    </div>
+
+                    <div class="w-full sm:w-72 space-y-2 text-sm">
+                        <div class="flex justify-between text-slate-600">
+                            <span data-i18n="subtotal">ราคารวม (Subtotal)</span>
+                            <span id="rec-subtotal" class="font-medium">฿0.00</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span data-i18n="vatLabel">ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
+                            <span id="rec-vat" class="font-medium">฿0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center border-t-2 border-slate-900 pt-2.5 text-base font-bold text-slate-900">
+                            <span data-i18n="grandTotal">ยอดชำระสุทธิ</span>
+                            <span id="rec-total" class="text-lg text-brand-700">฿0.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Authorized Signature -->
+                <div class="mt-12 pt-6 border-t border-dashed border-slate-200 flex justify-between items-end text-xs text-slate-500">
+                    <div>
+                        <p data-i18n="thankYouNote">ขอขอบคุณที่ไว้วางใจเดินทางไปกับ Horizon Travel</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="font-serif italic text-base text-slate-700 mb-1">Horizon Finance</div>
+                        <div class="w-40 border-t border-slate-400 pt-1" data-i18n="authorizedSig">ผู้มีอำนาจลงนาม / Authorized Signature</div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. MULTI-LANGUAGE DICTIONARY (TH / EN / ZH)
+        // ==========================================
+        const translations = {
+            th: {
+                appTitle: "Horizon Travel",
+                appSubtitle: "ระบบจองทริปท่องเที่ยวและออกใบเสร็จรับเงิน",
+                heroBadge: "55 จุดหมายปลายทางยอดนิยมในเอเชีย",
+                heroTitle: "เลือกเส้นทางท่องเที่ยวในฝันของคุณ",
+                heroDesc: "เลือกเมืองท่องเที่ยวที่คุณต้องการ กำหนดวันเดินทางและชำระเงินเพื่อรับใบเสร็จรับเงินอย่างเป็นทางการได้ทันที รองรับ 3 ภาษา",
+                searchPlaceholder: "ค้นหาชื่อเมือง หรือประเทศ...",
+                showingCount: "แสดง {count} สถานที่ท่องเที่ยว",
+                perPerson: "/ ท่าน",
+                addToTrip: "เพิ่มลงทริป",
+                addedToTrip: "เลือกแล้ว",
+                bookingSummary: "รายการจองและชำระเงิน",
+                selectedDestinations: "สถานที่ที่เลือก",
+                clearAll: "ล้างทั้งหมด",
+                emptyCartTitle: "ยังไม่ได้เลือกสถานที่ท่องเที่ยว",
+                emptyCartDesc: "กดปุ่ม 'เพิ่มลงทริป' จากรายการด้านซ้ายเพื่อเริ่มต้น",
+                travelersLabel: "จำนวนผู้เดินทาง (ท่าน)",
+                travelDateLabel: "วันที่เดินทาง",
+                customerInfo: "ข้อมูลผู้จอง / ออกใบเสร็จ",
+                custNamePlaceholder: "ชื่อ - นามสกุล (เช่น สมชาย ใจดี)",
+                custEmailPlaceholder: "อีเมล (Email)",
+                custPhonePlaceholder: "เบอร์โทรศัพท์",
+                paymentMethod: "วิธีการชำระเงิน",
+                payCard: "บัตรเครดิต",
+                payTransfer: "โอนเงิน / QR",
+                subtotal: "ราคารวม (Subtotal)",
+                vatLabel: "ภาษีมูลค่าเพิ่ม (VAT 7%)",
+                grandTotal: "ยอดชำระสุทธิ",
+                payNowBtn: "ชำระเงินและออกใบเสร็จ",
+                viewLastReceipt: "ดูใบเสร็จรับเงินล่าสุด",
+                receiptLangLabel: "เปลี่ยนภาษาใบเสร็จ:",
+                printReceipt: "พิมพ์ / บันทึก PDF",
+                companyAddress: "999 อาคารฮอไรซันทาวเวอร์ ชั้น 18 ถนนสุขุมวิท กรุงเทพฯ 10110\nเลขประจำตัวผู้เสียภาษี: 0105568099881 | โทร: +66 2-888-9999",
+                paidStamp: "ชำระเงินเรียบร้อยแล้ว / PAID",
+                receiptTitle: "ใบเสร็จรับเงิน / ใบกำกับภาษี",
+                receiptNoLabel: "เลขที่ใบเสร็จ:",
+                receiptDateLabel: "วันที่ออกใบเสร็จ:",
+                billedTo: "ข้อมูลลูกค้า (Billed To)",
+                emailShort: "อีเมล:",
+                phoneShort: "เบอร์โทร:",
+                tripMeta: "รายละเอียดการเดินทาง",
+                colDestination: "รายการแพ็กเกจสถานที่ท่องเที่ยว",
+                colUnitPrice: "ราคา/ท่าน",
+                colPax: "จำนวน",
+                colAmount: "จำนวนเงิน",
+                termsTitle: "หมายเหตุและเงื่อนไข:",
+                termsDesc: "เอกสารฉบับนี้ออกโดยระบบอัตโนมัติและถือเป็นหลักฐานการชำระเงินที่สมบูรณ์ กรุณาแสดงใบเสร็จนี้แก่เจ้าหน้าที่ในวันเดินทาง",
+                thankYouNote: "ขอขอบคุณที่ไว้วางใจเดินทางไปกับ Horizon Travel",
+                authorizedSig: "ผู้มีอำนาจลงนาม / Authorized Signature",
+                paxUnit: "ท่าน",
+                errEmptyCart: "กรุณาเลือกสถานที่ท่องเที่ยวอย่างน้อย 1 แห่ง",
+                errMissingInfo: "กรุณากรอกชื่อ-นามสกุล และวันที่เดินทางให้ครบถ้วน",
+                toastAdded: "เพิ่ม {city} ลงในรายการจองแล้ว",
+                toastPaid: "ชำระเงินสำเร็จ! กำลังแสดงใบเสร็จรับเงิน",
+                payMethodNames: {
+                    credit_card: "บัตรเครดิต / เดบิต (Credit Card)",
+                    promptpay: "โอนเงินผ่านธนาคาร / PromptPay QR",
+                    alipay_wechat: "Alipay / WeChat Pay"
+                },
+                categories: {
+                    all: "ทั้งหมด (55)",
+                    china: "🇨🇳 จีน (10)",
+                    th_sea: "🇹🇭 ทะเลไทย (5)",
+                    th_north: "🇹🇭 ภาคเหนือไทย (10)",
+                    hongkong: "🇭🇰 ฮ่องกง (10)",
+                    korea: "🇰🇷 เกาหลีใต้ (10)",
+                    japan: "🇯🇵 ญี่ปุ่น (10)"
+                },
+                countryNames: {
+                    china: "ประเทศจีน",
+                    th_sea: "ประเทศไทย (ทะเล)",
+                    th_north: "ประเทศไทย (ภาคเหนือ)",
+                    hongkong: "ฮ่องกง",
+                    korea: "ประเทศเกาหลีใต้",
+                    japan: "ประเทศญี่ปุ่น"
+                }
+            },
+            en: {
+                appTitle: "Horizon Travel",
+                appSubtitle: "Trip Booking & Official Receipt System",
+                heroBadge: "55 Top Destinations Across Asia",
+                heroTitle: "Explore Your Dream Asian Getaway",
+                heroDesc: "Select your favorite cities, customize travelers and travel dates, and pay to generate an instant trilingual official receipt.",
+                searchPlaceholder: "Search city or country...",
+                showingCount: "Showing {count} destinations",
+                perPerson: "/ pax",
+                addToTrip: "Add to Trip",
+                addedToTrip: "Selected",
+                bookingSummary: "Booking & Payment",
+                selectedDestinations: "Selected Destinations",
+                clearAll: "Clear All",
+                emptyCartTitle: "No destinations selected yet",
+                emptyCartDesc: "Click 'Add to Trip' from the destination cards to start.",
+                travelersLabel: "Travelers (Pax)",
+                travelDateLabel: "Travel Date",
+                customerInfo: "Customer / Billing Info",
+                custNamePlaceholder: "Full Name (e.g., John Doe)",
+                custEmailPlaceholder: "Email Address",
+                custPhonePlaceholder: "Phone Number",
+                paymentMethod: "Payment Method",
+                payCard: "Credit Card",
+                payTransfer: "Bank / QR",
+                subtotal: "Subtotal",
+                vatLabel: "Value Added Tax (VAT 7%)",
+                grandTotal: "Grand Total",
+                payNowBtn: "Pay Now & Issue Receipt",
+                viewLastReceipt: "View Latest Receipt",
+                receiptLangLabel: "Receipt Language:",
+                printReceipt: "Print / Save PDF",
+                companyAddress: "999 Horizon Tower, 18th Fl., Sukhumvit Rd., Bangkok 10110, Thailand\nTax ID: 0105568099881 | Tel: +66 2-888-9999",
+                paidStamp: "PAID IN FULL",
+                receiptTitle: "OFFICIAL RECEIPT / TAX INVOICE",
+                receiptNoLabel: "Receipt No.:",
+                receiptDateLabel: "Issue Date:",
+                billedTo: "Billed To",
+                emailShort: "Email:",
+                phoneShort: "Phone:",
+                tripMeta: "Trip Information",
+                colDestination: "Destination Package Description",
+                colUnitPrice: "Unit Price",
+                colPax: "Pax",
+                colAmount: "Amount",
+                termsTitle: "Terms & Conditions:",
+                termsDesc: "This receipt is electronically generated and serves as valid proof of payment. Please present this document upon check-in.",
+                thankYouNote: "Thank you for traveling with Horizon Travel!",
+                authorizedSig: "Authorized Signature",
+                paxUnit: "Pax",
+                errEmptyCart: "Please select at least 1 destination.",
+                errMissingInfo: "Please enter customer full name and travel date.",
+                toastAdded: "Added {city} to your trip",
+                toastPaid: "Payment successful! Generating your receipt.",
+                payMethodNames: {
+                    credit_card: "Credit / Debit Card",
+                    promptpay: "Bank Transfer / PromptPay QR",
+                    alipay_wechat: "Alipay / WeChat Pay"
+                },
+                categories: {
+                    all: "All (55)",
+                    china: "🇨🇳 China (10)",
+                    th_sea: "🇹🇭 Thai Beaches (5)",
+                    th_north: "🇹🇭 North Thailand (10)",
+                    hongkong: "🇭🇰 Hong Kong (10)",
+                    korea: "🇰🇷 South Korea (10)",
+                    japan: "🇯🇵 Japan (10)"
+                },
+                countryNames: {
+                    china: "China",
+                    th_sea: "Thailand (Beaches)",
+                    th_north: "Thailand (Northern)",
+                    hongkong: "Hong Kong",
+                    korea: "South Korea",
+                    japan: "Japan"
+                }
+            },
+            zh: {
+                appTitle: "Horizon Travel 地平线旅游",
+                appSubtitle: "旅游预订与电子收据系统",
+                heroBadge: "亚洲55个热门旅游目的地",
+                heroTitle: "开启您的梦想亚洲之旅",
+                heroDesc: "选择心仪的旅游城市，设置出行人数与日期，完成支付即可实时生成支持三语切换的正式电子收据。",
+                searchPlaceholder: "搜索城市或国家名称...",
+                showingCount: "显示 {count} 个旅游目的地",
+                perPerson: "/ 人",
+                addToTrip: "加入行程",
+                addedToTrip: "已选择",
+                bookingSummary: "预订与结算",
+                selectedDestinations: "已选目的地",
+                clearAll: "清空全部",
+                emptyCartTitle: "暂未选择旅游目的地",
+                emptyCartDesc: "请点击左侧景点卡片上的“加入行程”按钮",
+                travelersLabel: "出行人数 (人)",
+                travelDateLabel: "出发日期",
+                customerInfo: "客户 / 开票信息",
+                custNamePlaceholder: "客户姓名 (例如：张伟)",
+                custEmailPlaceholder: "电子邮箱 (Email)",
+                custPhonePlaceholder: "联系电话",
+                paymentMethod: "支付方式",
+                payCard: "信用卡",
+                payTransfer: "银行转账 / 二维码",
+                subtotal: "小计 (Subtotal)",
+                vatLabel: "增值税 (VAT 7%)",
+                grandTotal: "应付总额",
+                payNowBtn: "立即支付并开具收据",
+                viewLastReceipt: "查看最近收据",
+                receiptLangLabel: "切换收据语言:",
+                printReceipt: "打印 / 保存 PDF",
+                companyAddress: "泰国曼谷素坤逸路999号地平线大厦18楼 10110\n税务登记号: 0105568099881 | 电话: +66 2-888-9999",
+                paidStamp: "已全额支付 / PAID",
+                receiptTitle: "正式收据 / 税务发票",
+                receiptNoLabel: "收据编号:",
+                receiptDateLabel: "开具日期:",
+                billedTo: "客户信息 (Billed To)",
+                emailShort: "邮箱:",
+                phoneShort: "电话:",
+                tripMeta: "行程详情",
+                colDestination: "旅游套餐目的地详情",
+                colUnitPrice: "单价/人",
+                colPax: "人数",
+                colAmount: "金额",
+                termsTitle: "备注与条款:",
+                termsDesc: "本收据由系统自动生成，具有同等法律效力，可作为正式付款凭证。请在出行当天向工作人员出示此收据。",
+                thankYouNote: "感谢您选择 Horizon Travel 地平线旅游！",
+                authorizedSig: "授权签字 / Authorized Signature",
+                paxUnit: "人",
+                errEmptyCart: "请至少选择 1 个旅游目的地",
+                errMissingInfo: "请填写客户姓名和出发日期",
+                toastAdded: "已将 {city} 加入行程",
+                toastPaid: "支付成功！正在生成电子收据",
+                payMethodNames: {
+                    credit_card: "信用卡 / 借记卡",
+                    promptpay: "银行转账 / PromptPay 二维码",
+                    alipay_wechat: "支付宝 / 微信支付"
+                },
+                categories: {
+                    all: "全部 (55)",
+                    china: "🇨🇳 中国 (10)",
+                    th_sea: "🇹🇭 泰国海岛 (5)",
+                    th_north: "🇹🇭 泰北府份 (10)",
+                    hongkong: "🇭🇰 中国香港 (10)",
+                    korea: "🇰🇷 韩国 (10)",
+                    japan: "🇯🇵 日本 (10)"
+                },
+                countryNames: {
+                    china: "中国",
+                    th_sea: "泰国 (海滨海岛)",
+                    th_north: "泰国 (北部地区)",
+                    hongkong: "中国香港",
+                    korea: "韩国",
+                    japan: "日本"
+                }
+            }
+        };
+
+        // ==========================================
+        // 2. COMPLETE 55 DESTINATIONS DATABASE
+        // ==========================================
+        // Verified Unsplash photography IDs mapped to thematic visuals with graceful SVG fallback
+        const IMG_POOL = {
+            beijing: "https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=800&q=80",
+            shanghai: "https://images.unsplash.com/photo-1545893835-abaa50cbe628?auto=format&fit=crop&w=800&q=80",
+            chengdu: "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=800&q=80",
+            xian: "https://images.unsplash.com/photo-1527668752968-14dc70a27c95?auto=format&fit=crop&w=800&q=80",
+            guilin: "https://images.unsplash.com/photo-1537531383496-f4749b8032cf?auto=format&fit=crop&w=800&q=80",
+            zhangjiajie: "https://images.unsplash.com/photo-1513415277900-a62401e19be4?auto=format&fit=crop&w=800&q=80",
+            hangzhou: "https://images.unsplash.com/photo-1599571234909-29ed5d1321d6?auto=format&fit=crop&w=800&q=80",
+            chongqing: "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=800&q=80",
+            kunming: "https://images.unsplash.com/photo-1528164344705-47542687000d?auto=format&fit=crop&w=800&q=80",
+            lijiang: "https://images.unsplash.com/photo-1529927066849-79b791a69825?auto=format&fit=crop&w=800&q=80",
+
+            phuket: "https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=800&q=80",
+            krabi: "https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&w=800&q=80",
+            samui: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=800&q=80",
+            phiphi: "https://images.unsplash.com/photo-1504214208698-ea1916a2195a?auto=format&fit=crop&w=800&q=80",
+            pattaya: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80",
+
+            chiangmai: "https://images.unsplash.com/photo-1512553353614-82a7370096dc?auto=format&fit=crop&w=800&q=80",
+            chiangrai: "https://images.unsplash.com/photo-1563492065599-3520f775eeed?auto=format&fit=crop&w=800&q=80",
+            maehongson: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80",
+            nan: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80",
+            lampang: "https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=800&q=80",
+            lamphun: "https://images.unsplash.com/photo-1552550049-db097c9480d1?auto=format&fit=crop&w=800&q=80",
+            phrae: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=800&q=80",
+            phayao: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=80",
+            uttaradit: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=800&q=80",
+            sukhothai: "https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&w=800&q=80",
+
+            hk_tst: "https://images.unsplash.com/photo-1536599018102-9f803c140fc1?auto=format&fit=crop&w=800&q=80",
+            hk_central: "https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?auto=format&fit=crop&w=800&q=80",
+            hk_mongkok: "https://images.unsplash.com/photo-1518599807935-37015b9cefcb?auto=format&fit=crop&w=800&q=80",
+            hk_peak: "https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=800&q=80",
+            hk_lantau: "https://images.unsplash.com/photo-1558383409-ab7ef8db3e01?auto=format&fit=crop&w=800&q=80",
+            hk_cwb: "https://images.unsplash.com/photo-1555881400-74d7acaacd8b?auto=format&fit=crop&w=800&q=80",
+            hk_wanchai: "https://images.unsplash.com/photo-1514924013411-cbf25faa35bb?auto=format&fit=crop&w=800&q=80",
+            hk_stanley: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80",
+            hk_aberdeen: "https://images.unsplash.com/photo-1534430480872-3498386e7856?auto=format&fit=crop&w=800&q=80",
+            hk_tko: "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=800&q=80",
+
+            seoul: "https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=800&q=80",
+            busan: "https://images.unsplash.com/photo-1578070181910-f1e514afdd08?auto=format&fit=crop&w=800&q=80",
+            jeju: "https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=800&q=80",
+            incheon: "https://images.unsplash.com/photo-1517154421773-0529f29ea451?auto=format&fit=crop&w=800&q=80",
+            daegu: "https://images.unsplash.com/photo-1548115184-bc6544d06a58?auto=format&fit=crop&w=800&q=80",
+            gyeongju: "https://images.unsplash.com/photo-1590559899731-a382839e5549?auto=format&fit=crop&w=800&q=80",
+            jeonju: "https://images.unsplash.com/photo-1583248369069-9d91f1640fe6?auto=format&fit=crop&w=800&q=80",
+            gangneung: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80",
+            sokcho: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80",
+            suwon: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=800&q=80",
+
+            tokyo: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=800&q=80",
+            osaka: "https://images.unsplash.com/photo-1590559899731-a382839e5549?auto=format&fit=crop&w=800&q=80",
+            kyoto: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=800&q=80",
+            sapporo: "https://images.unsplash.com/photo-1548567117-02328f050eaa?auto=format&fit=crop&w=800&q=80",
+            fukuoka: "https://images.unsplash.com/photo-1570459027562-4a916cc6113f?auto=format&fit=crop&w=800&q=80",
+            nagoya: "https://images.unsplash.com/photo-1524413840807-0c3cb6fa808d?auto=format&fit=crop&w=800&q=80",
+            hiroshima: "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=800&q=80",
+            nara: "https://images.unsplash.com/photo-1528360983277-13d401cdc186?auto=format&fit=crop&w=800&q=80",
+            yokohama: "https://images.unsplash.com/photo-1536098561742-ca998e48cbcc?auto=format&fit=crop&w=800&q=80",
+            okinawa: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80"
+        };
+
+        const destinationsData = [
+            // --- 1. CHINA (10 Cities) ---
+            { id: "cn-1", category: "china", price: 18900, img: IMG_POOL.beijing, name: { th: "ปักกิ่ง", en: "Beijing", zh: "北京" }, desc: { th: "กำแพงเมืองจีนและพระราชวังต้องห้าม 5 วัน 4 คืน", en: "Great Wall & Forbidden City 5D4N", zh: "长城与故宫经典5天4晚游" } },
+            { id: "cn-2", category: "china", price: 19500, img: IMG_POOL.shanghai, name: { th: "เซี่ยงไฮ้", en: "Shanghai", zh: "上海" }, desc: { th: "หาดไว่ทาน หอไข่มุก และดิสนีย์แลนด์ 4 วัน 3 คืน", en: "The Bund & Disneyland 4D3N", zh: "外滩夜景与迪士尼4天3晚游" } },
+            { id: "cn-3", category: "china", price: 17500, img: IMG_POOL.chengdu, name: { th: "เฉิงตู", en: "Chengdu", zh: "成都" }, desc: { th: "ศูนย์อนุรักษ์หมีแพนด้าและจิ่วจ้ายโกว 5 วัน 4 คืน", en: "Giant Panda Base & Jiuzhaigou 5D4N", zh: "大熊猫基地与九寨沟5天4晚" } },
+            { id: "cn-4", category: "china", price: 16900, img: IMG_POOL.xian, name: { th: "ซีอาน", en: "Xi'an", zh: "西安" }, desc: { th: "สุสานกองทัพทหารดินเผาจิ๋นซีฮ่องเต้ 4 วัน 3 คืน", en: "Terracotta Warriors & Ancient Wall 4D3N", zh: "兵马俑与古城墙历史4天3晚" } },
+            { id: "cn-5", category: "china", price: 15900, img: IMG_POOL.guilin, name: { th: "กุ้ยหลิน", en: "Guilin", zh: "桂林" }, desc: { th: "ล่องแม่น้ำหลีเจียงและภูเขาหินปูนหยางซั่ว 4 วัน 3 คืน", en: "Li River Cruise & Yangshuo 4D3N", zh: "漓江山水与阳朔风光4天3晚" } },
+            { id: "cn-6", category: "china", price: 18200, img: IMG_POOL.zhangjiajie, name: { th: "จางเจียเจี้ย", en: "Zhangjiajie", zh: "张家界" }, desc: { th: "หุบเขาอวตารและประตูสวรรค์เทียนเหมินซาน 5 วัน 4 คืน", en: "Avatar Mountains & Tianmen Cave 5D4N", zh: "阿凡达悬浮山与天门山5天4晚" } },
+            { id: "cn-7", category: "china", price: 16500, img: IMG_POOL.hangzhou, name: { th: "หางโจว", en: "Hangzhou", zh: "杭州" }, desc: { th: "ล่องเรือทะเลสาบซีหูและไร่ชาหลงจิ่ง 4 วัน 3 คืน", en: "West Lake Boat Tour & Tea Village 4D3N", zh: "西湖游船与龙井茶园4天3晚" } },
+            { id: "cn-8", category: "china", price: 15800, img: IMG_POOL.chongqing, name: { th: "ฉงชิ่ง", en: "Chongqing", zh: "重庆" }, desc: { th: "หงหยาต้ง รถไฟทะลุตึก และหม้อไฟต้นตำรับ 4 วัน 3 คืน", en: "Hongyadong & Liziba Monorail 4D3N", zh: "洪崖洞夜景与轻轨穿楼4天3晚" } },
+            { id: "cn-9", category: "china", price: 14900, img: IMG_POOL.kunming, name: { th: "คุนหมิง", en: "Kunming", zh: "昆明" }, desc: { th: "นครแห่งฤดูใบไม้ผลิและป่าหินสือหลิน 4 วัน 3 คืน", en: "Stone Forest & Spring City 4D3N", zh: "石林奇观与春城花都4天3晚" } },
+            { id: "cn-10", category: "china", price: 19900, img: IMG_POOL.lijiang, name: { th: "ลี่เจียง", en: "Lijiang", zh: "丽江" }, desc: { th: "เมืองเก่าลี่เจียงและภูเขาหิมะมังกรหยก 5 วัน 4 คืน", en: "Old Town & Jade Dragon Snow Mountain 5D4N", zh: "丽江古城与玉龙雪山5天4晚" } },
+
+            // --- 2. THAILAND - BEACHES (5 Beaches) ---
+            { id: "ths-1", category: "th_sea", price: 8900, img: IMG_POOL.phuket, name: { th: "ภูเก็ต", en: "Phuket", zh: "普吉岛" }, desc: { th: "ล่องเรือยอชท์เกาะเฮ แหลมพรหมเทพ และย่านเมืองเก่า 3 วัน 2 คืน", en: "Yacht Island Hopping & Old Town 3D2N", zh: "游艇出海与普吉老镇3天2晚" } },
+            { id: "ths-2", category: "th_sea", price: 7900, img: IMG_POOL.krabi, name: { th: "กระบี่", en: "Krabi", zh: "甲米" }, desc: { th: "ทัวร์ 4 เกาะ ทะเลแหวก และหาดไร่เลย์ 3 วัน 2 คืน", en: "4 Islands Tour & Railay Beach 3D2N", zh: "四岛奇观与莱利海滩3天2晚" } },
+            { id: "ths-3", category: "th_sea", price: 9500, img: IMG_POOL.samui, name: { th: "เกาะสมุย", en: "Koh Samui", zh: "苏梅岛" }, desc: { th: "อุทยานแห่งชาติหมู่เกาะอ่างทองและรีสอร์ทริมหาด 3 วัน 2 คืน", en: "Ang Thong Marine Park & Beach Resort 3D2N", zh: "安通国家海洋公园度假3天2晚" } },
+            { id: "ths-4", category: "th_sea", price: 8500, img: IMG_POOL.phiphi, name: { th: "เกาะพีพี", en: "Koh Phi Phi", zh: "皮皮岛" }, desc: { th: "อ่าวมาหยา ดำน้ำดูปะการังน้ำใส และปิเละลากูน 3 วัน 2 คืน", en: "Maya Bay & Pileh Lagoon Snorkeling 3D2N", zh: "玛雅湾浮潜与碧绿泻湖3天2晚" } },
+            { id: "ths-5", category: "th_sea", price: 4900, img: IMG_POOL.pattaya, name: { th: "พัทยา", en: "Pattaya", zh: "芭堤雅" }, desc: { th: "เกาะล้าน ปราสาทสัจธรรม และดินเนอร์ริมทะเล 2 วัน 1 คืน", en: "Koh Larn & Sanctuary of Truth 2D1N", zh: "格兰岛出海与真理寺2天1晚" } },
+
+            // --- 3. THAILAND - NORTHERN (10 Provinces) ---
+            { id: "thn-1", category: "th_north", price: 6900, img: IMG_POOL.chiangmai, name: { th: "เชียงใหม่", en: "Chiang Mai", zh: "清迈" }, desc: { th: "ดอยอินทนนท์ วัดพระธาตุดอยสุเทพ และถนนนิมมาน 3 วัน 2 คืน", en: "Doi Inthanon & Doi Suthep Temple 3D2N", zh: "茵他侬山与素贴寺文化3天2晚" } },
+            { id: "thn-2", category: "th_north", price: 6500, img: IMG_POOL.chiangrai, name: { th: "เชียงราย", en: "Chiang Rai", zh: "清莱" }, desc: { th: "วัดร่องขุ่น ไร่ชาฉุยฟง และดอยผาฮี้ 3 วัน 2 คืน", en: "White Temple & Choui Fong Tea 3D2N", zh: "白庙艺术与翠峰茶园3天2晚" } },
+            { id: "thn-3", category: "th_north", price: 7800, img: IMG_POOL.maehongson, name: { th: "แม่ฮ่องสอน", en: "Mae Hong Son", zh: "夜丰颂" }, desc: { th: "ปาย บ้านรักไทย และปางอุ๋ง สวิตเซอร์แลนด์เมืองไทย 3 วัน 2 คืน", en: "Pai, Ban Rak Thai & Pang Ung 3D2N", zh: "拜县与班拉克泰茶村3天2晚" } },
+            { id: "thn-4", category: "th_north", price: 6400, img: IMG_POOL.nan, name: { th: "น่าน", en: "Nan", zh: "难府" }, desc: { th: "หมู่บ้านสะปัน ถนนลอยฟ้า และวัดภูมินทร์ 3 วัน 2 คืน", en: "Sapan Village & Sky Road 3D2N", zh: "萨潘山谷秘境与普明寺3天2晚" } },
+            { id: "thn-5", category: "th_north", price: 5200, img: IMG_POOL.lampang, name: { th: "ลำปาง", en: "Lampang", zh: "南邦" }, desc: { th: "วัดเฉลิมพระเกียรติพระจอมเกล้าฯ และนั่งรถม้าชมเมือง 2 วัน 1 คืน", en: "Sky Pagodas & Horse Carriage Tour 2D1N", zh: "云端佛塔与复古马车游2天1晚" } },
+            { id: "thn-6", category: "th_north", price: 4800, img: IMG_POOL.lamphun, name: { th: "ลำพูน", en: "Lamphun", zh: "南奔" }, desc: { th: "วัดพระธาตุหริภุญชัยและเส้นทางประวัติศาสตร์ล้านนา 2 วัน 1 คืน", en: "Wat Phra That Hariphunchai Heritage 2D1N", zh: "哈里奔猜寺兰纳古迹2天1晚" } },
+            { id: "thn-7", category: "th_north", price: 5100, img: IMG_POOL.phrae, name: { th: "แพร่", en: "Phrae", zh: "帕府" }, desc: { th: "แพะเมืองผี คุ้มเจ้าหลวง และวัดพระธาตุช่อแฮ 2 วัน 1 คืน", en: "Phae Mueang Phi & Teak Mansions 2D1N", zh: "柚木古宅与帕塔ช่อแฮ寺2天1晚" } },
+            { id: "thn-8", category: "th_north", price: 5400, img: IMG_POOL.phayao, name: { th: "พะเยา", en: "Phayao", zh: "帕尧" }, desc: { th: "กว๊านพะเยา ล่องเรือวัดติโลกอาราม และภูลังกา 2 วัน 1 คืน", en: "Kwan Phayao Lake & Phu Langka 2D1N", zh: "帕尧湖日落与普朗卡云海2天1晚" } },
+            { id: "thn-9", category: "th_north", price: 4900, img: IMG_POOL.uttaradit, name: { th: "อุตรดิตถ์", en: "Uttaradit", zh: "程逸" }, desc: { th: "เขื่อนสิริกิติ์ เมืองลับแล และอุทยานแห่งชาติภูสอยดาว 2 วัน 1 คืน", en: "Sirikit Dam & Laplae Hidden Town 2D1N", zh: "诗丽吉水坝与拉普莱古城2天1晚" } },
+            { id: "thn-10", category: "th_north", price: 5500, img: IMG_POOL.sukhothai, name: { th: "สุโขทัย", en: "Sukhothai", zh: "素可泰" }, desc: { th: "ปั่นจักรยานชมอุทยานประวัติศาสตร์สุโขทัย มรดกโลก 2 วัน 1 คืน", en: "UNESCO Historical Park Cycling Tour 2D1N", zh: "世界遗产历史公园骑行2天1晚" } },
+
+            // --- 4. HONG KONG (10 Districts/Spots) ---
+            { id: "hk-1", category: "hongkong", price: 12900, img: IMG_POOL.hk_tst, name: { th: "จิมซาจุ่ย", en: "Tsim Sha Tsui", zh: "尖沙咀" }, desc: { th: "ชมวิวอ่าววิคตอเรีย Avenue of Stars และช้อปปิ้ง 3 วัน 2 คืน", en: "Victoria Harbour & Avenue of Stars 3D2N", zh: "维多利亚港与星光大道3天2晚" } },
+            { id: "hk-2", category: "hongkong", price: 13500, img: IMG_POOL.hk_central, name: { th: "เซ็นทรัล", en: "Central", zh: "中环" }, desc: { th: "นั่งรถรางพีคแทรม ย่านโซโห และตึกไท่กั๋ว 3 วัน 2 คืน", en: "SoHo District & Tai Kwun Heritage 3D2N", zh: "中环大馆与半山扶梯文化3天2晚" } },
+            { id: "hk-3", category: "hongkong", price: 11900, img: IMG_POOL.hk_mongkok, name: { th: "มงก๊ก", en: "Mong Kok", zh: "旺角" }, desc: { th: "ตะลุยสตรีทฟู้ด เลดี้ส์มาร์เก็ต และย่านสนีกเกอร์ 3 วัน 2 คืน", en: "Ladies' Market & Street Food Tour 3D2N", zh: "女人街地道美食与潮流购物3天2晚" } },
+            { id: "hk-4", category: "hongkong", price: 13200, img: IMG_POOL.hk_peak, name: { th: "วิคตอเรียพีค", en: "Victoria Peak", zh: "太平山顶" }, desc: { th: "จุดชมวิวพาโนรามา Sky Terrace 428 3 วัน 2 คืน", en: "Peak Tram & Sky Terrace 428 View 3D2N", zh: "山顶缆车与凌霄阁全景3天2晚" } },
+            { id: "hk-5", category: "hongkong", price: 14500, img: IMG_POOL.hk_lantau, name: { th: "เกาะลันเตา", en: "Lantau Island", zh: "大屿山" }, desc: { th: "กระเช้านองปิง 360 พระใหญ่เทียนถาน และดิสนีย์แลนด์ 3 วัน 2 คืน", en: "Ngong Ping 360 & Big Buddha 3D2N", zh: "昂坪360缆车与天坛大佛3天2晚" } },
+            { id: "hk-6", category: "hongkong", price: 12800, img: IMG_POOL.hk_cwb, name: { th: "คอสเวย์เบย์", en: "Causeway Bay", zh: "铜锣湾" }, desc: { th: "ไทม์สแควร์ แฟชั่นวอล์ค และสวนวิคตอเรีย 3 วัน 2 คืน", en: "Times Square Shopping & Victoria Park 3D2N", zh: "时代广场购物与维园风情3天2晚" } },
+            { id: "hk-7", category: "hongkong", price: 12400, img: IMG_POOL.hk_wanchai, name: { th: "หว่านไจ๋", en: "Wan Chai", zh: "湾仔" }, desc: { th: "ย่านตึกสีน้ำเงิน Blue House และทางเดินริมน้ำ 3 วัน 2 คืน", en: "Blue House Cluster & Harbour Promenade 3D2N", zh: "蓝屋建筑群与海滨长廊3天2晚" } },
+            { id: "hk-8", category: "hongkong", price: 12600, img: IMG_POOL.hk_stanley, name: { th: "สแตนลีย์", en: "Stanley", zh: "赤柱" }, desc: { th: "หมู่บ้านริมทะเลสไตล์ยุโรป ตลาดสแตนลีย์ และเมอร์เรย์เฮาส์ 3 วัน 2 คืน", en: "Stanley Market & Murray House 3D2N", zh: "赤柱海滨美利楼与市集3天2晚" } },
+            { id: "hk-9", category: "hongkong", price: 12200, img: IMG_POOL.hk_aberdeen, name: { th: "อาเบอร์ดีน", en: "Aberdeen", zh: "香港仔" }, desc: { th: "ล่องเรือสำปั้นชมวิถีชีวิตหมู่บ้านชาวประมงดั้งเดิม 3 วัน 2 คืน", en: "Sampan Harbour Tour & Fishing Village 3D2N", zh: "舢舨船游避风塘渔村风情3天2晚" } },
+            { id: "hk-10", category: "hongkong", price: 11800, img: IMG_POOL.hk_tko, name: { th: "ซึงกวานโอ", en: "Tseung Kwan O", zh: "将军澳" }, desc: { th: "สะพานครอสเบย์ลิงก์และเส้นทางปั่นจักรยานริมอ่าว 3 วัน 2 คืน", en: "Cross Bay Link & Waterfront Promenade 3D2N", zh: "跨湾大桥与海滨单车径3天2晚" } },
+
+            // --- 5. SOUTH KOREA (10 Cities) ---
+            { id: "kr-1", category: "korea", price: 17900, img: IMG_POOL.seoul, name: { th: "โซล", en: "Seoul", zh: "首尔" }, desc: { th: "พระราชวังเคียงบกกุง นัมซานทาวเวอร์ และเมียงดง 4 วัน 3 คืน", en: "Gyeongbokgung Palace & Namsan Tower 4D3N", zh: "景福宫韩服体验与南山塔4天3晚" } },
+            { id: "kr-2", category: "korea", price: 18500, img: IMG_POOL.busan, name: { th: "ปูซาน", en: "Busan", zh: "釜山" }, desc: { th: "หาดแฮอุนแด หมู่บ้านวัฒนธรรมคัมชอน และรถไฟปุ๊กปิ๊ก 4 วัน 3 คืน", en: "Haeundae Beach & Gamcheon Village 4D3N", zh: "海云台海岸列车与甘川文化村4天3晚" } },
+            { id: "kr-3", category: "korea", price: 19900, img: IMG_POOL.jeju, name: { th: "เกาะเชจู", en: "Jeju Island", zh: "济州岛" }, desc: { th: "ยอดเขาซองซานอิลชุลบง ทุ่งดอกไม้ และคาเฟ่ริมทะเล 4 วัน 3 คืน", en: "Seongsan Ilchulbong & Coastal Cafes 4D3N", zh: "城山日出峰与海景咖啡馆4天3晚" } },
+            { id: "kr-4", category: "korea", price: 16500, img: IMG_POOL.incheon, name: { th: "อินชอน", en: "Incheon", zh: "仁川" }, desc: { th: "ไชน่าทาวน์ หมู่บ้านเทพนิยายซงวอลดง และเกาะวอลมิโด 3 วัน 2 คืน", en: "Songwol-dong Fairy Tale Village & Wolmido 3D2N", zh: "松月洞童话村与月尾岛3天2晚" } },
+            { id: "kr-5", category: "korea", price: 16800, img: IMG_POOL.daegu, name: { th: "แทกู", en: "Daegu", zh: "大邱" }, desc: { th: "กระเช้าภูเขาพัลกงซานและถนนสายดนตรีคิมกวางซอก 4 วัน 3 คืน", en: "Palgongsan Cable Car & E-World 4D3N", zh: "八公山缆车与金光石街4天3晚" } },
+            { id: "kr-6", category: "korea", price: 17200, img: IMG_POOL.gyeongju, name: { th: "เคียงจู", en: "Gyeongju", zh: "庆州" }, desc: { th: "วัดพุลกุกซา สระอานัปจิ และหมู่บ้านโบราณ 4 วัน 3 คืน", en: "Bulguksa Temple & Donggung Palace 4D3N", zh: "佛国寺与东宫月池夜景4天3晚" } },
+            { id: "kr-7", category: "korea", price: 16900, img: IMG_POOL.jeonju, name: { th: "จอนจู", en: "Jeonju", zh: "全州" }, desc: { th: "หมู่บ้านโบราณจอนจูฮันอกและบิบิมบับต้นตำรับ 4 วัน 3 คืน", en: "Jeonju Hanok Village & Bibimbap Tour 4D3N", zh: "全州韩屋村与传统美食4天3晚" } },
+            { id: "kr-8", category: "korea", price: 17400, img: IMG_POOL.gangneung, name: { th: "คังนึง", en: "Gangneung", zh: "江陵" }, desc: { th: "หาดจูมุนจินตามรอยซีรีส์ Goblin และถนนสายกาแฟ 4 วัน 3 คืน", en: "Jumunjin Beach & Anmok Coffee Street 4D3N", zh: "鬼怪取景地与安木咖啡街4天3晚" } },
+            { id: "kr-9", category: "korea", price: 17600, img: IMG_POOL.sokcho, name: { th: "ซกโช", en: "Sokcho", zh: "束草" }, desc: { th: "อุทยานแห่งชาติซอรัคซานและหมู่บ้านอาไบ 4 วัน 3 คืน", en: "Seoraksan National Park & Abai Village 4D3N", zh: "雪岳山国立公园与阿爸村4天3晚" } },
+            { id: "kr-10", category: "korea", price: 16200, img: IMG_POOL.suwon, name: { th: "ซูวอน", en: "Suwon", zh: "水原" }, desc: { th: "ป้อมปราการฮวาซองและห้องสมุดสตาร์ฟิลด์ซูวอน 3 วัน 2 คืน", en: "Hwaseong Fortress & Starfield Library 3D2N", zh: "水原华城与星空图书馆3天2晚" } },
+
+            // --- 6. JAPAN (10 Cities) ---
+            { id: "jp-1", category: "japan", price: 25900, img: IMG_POOL.tokyo, name: { th: "โตเกียว", en: "Tokyo", zh: "东京" }, desc: { th: "วัดอาซากุสะ ชิบูย่า โตเกียวสกายทรี และภูเขาไฟฟูจิ 5 วัน 4 คืน", en: "Asakusa, Shibuya & Mt. Fuji Day Trip 5D4N", zh: "浅草寺、涩谷与富士山经典5天4晚" } },
+            { id: "jp-2", category: "japan", price: 24900, img: IMG_POOL.osaka, name: { th: "โอซาก้า", en: "Osaka", zh: "大阪" }, desc: { th: "ปราสาทโอซาก้า โดทงโบริ และยูนิเวอร์แซลสตูดิโอ 5 วัน 4 คืน", en: "Osaka Castle, Dotonbori & USJ 5D4N", zh: "大阪城、道顿堀与环球影城5天4晚" } },
+            { id: "jp-3", category: "japan", price: 25500, img: IMG_POOL.kyoto, name: { th: "เกียวโต", en: "Kyoto", zh: "京都" }, desc: { th: "เสาโทริอิฟูชิมิอินาริ ป่าไผ่อาราชิยาม่า และวัดคินคะคุจิ 5 วัน 4 คืน", en: "Fushimi Inari, Arashiyama & Kinkaku-ji 5D4N", zh: "伏见稻荷大社与岚山竹林5天4晚" } },
+            { id: "jp-4", category: "japan", price: 28900, img: IMG_POOL.sapporo, name: { th: "ซัปโปโร", en: "Sapporo", zh: "札幌" }, desc: { th: "คลองโอตารุ สวนโอโดริ และลานสกีฮอกไกโด 5 วัน 4 คืน", en: "Otaru Canal, Odori Park & Snow Resort 5D4N", zh: "小樽运河与北海道雪国风情5天4晚" } },
+            { id: "jp-5", category: "japan", price: 22900, img: IMG_POOL.fukuoka, name: { th: "ฟุกุโอกะ", en: "Fukuoka", zh: "福冈" }, desc: { th: "ศาลเจ้าดาไซฟุ ยูฟุอิน และราเม็งข้อสอบต้นตำรับ 4 วัน 3 คืน", en: "Dazaifu Shrine & Yufuin Onsen Town 4D3N", zh: "太宰府天满宫与由布院温泉4天3晚" } },
+            { id: "jp-6", category: "japan", price: 24500, img: IMG_POOL.nagoya, name: { th: "นาโกย่า", en: "Nagoya", zh: "名古屋" }, desc: { th: "ปราสาทนาโกย่าและหมู่บ้านมรดกโลกชิราคาวาโกะ 5 วัน 4 คืน", en: "Nagoya Castle & Shirakawa-go Village 5D4N", zh: "名古屋城与白川乡合掌村5天4晚" } },
+            { id: "jp-7", category: "japan", price: 23900, img: IMG_POOL.hiroshima, name: { th: "ฮิโรชิม่า", en: "Hiroshima", zh: "广岛" }, desc: { th: "เสาโทริอิกลางน้ำเกาะมิยาจิม่าและสวนสันติภาพ 4 วัน 3 คืน", en: "Miyajima Floating Torii & Peace Park 4D3N", zh: "严岛神社海上鸟居与和平公园4天3晚" } },
+            { id: "jp-8", category: "japan", price: 23500, img: IMG_POOL.nara, name: { th: "นารา", en: "Nara", zh: "奈良" }, desc: { th: "สวนกวางนาราและหลวงพ่อโตวัดโทไดจิ 4 วัน 3 คืน", en: "Nara Deer Park & Todai-ji Great Buddha 4D3N", zh: "奈良公园喂小鹿与东大寺4天3晚" } },
+            { id: "jp-9", category: "japan", price: 24200, img: IMG_POOL.yokohama, name: { th: "โยโกฮาม่า", en: "Yokohama", zh: "横滨" }, desc: { th: "มินาโตะมิไร โกดังอิฐแดง และพิพิธภัณฑ์ราเม็ง 4 วัน 3 คืน", en: "Minato Mirai, Red Brick Warehouse & Chinatown 4D3N", zh: "横滨港未来21与红砖仓库4天3晚" } },
+            { id: "jp-10", category: "japan", price: 26500, img: IMG_POOL.okinawa, name: { th: "โอกินาว่า", en: "Okinawa", zh: "冲绳" }, desc: { th: "พิพิธภัณฑ์สัตว์น้ำชูราอูมิ ผามันซาโมะ และหาดทรายขาว 4 วัน 3 คืน", en: "Churaumi Aquarium & Cape Manzamo 4D3N", zh: "美丽海水族馆与万座毛海景4天3晚" } }
+        ];
+
+        // ==========================================
+        // 3. APPLICATION STATE
+        // ==========================================
+        let currentLang = 'th';
+        let selectedCategory = 'all';
+        let searchQuery = '';
+        let cart = []; // Array of destination IDs
+        let travelers = 1;
+        let lastReceiptData = null;
+
+        // SVG Fallback generator when an external image fails
+        function getFallbackSvg(title) {
+            const safeText = encodeURIComponent(title || 'Destination');
+            return `data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='500' viewBox='0 0 800 500'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%230284c7'/%3E%3Cstop offset='100%25' stop-color='%23312e81'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='800' height='500' fill='url(%23g)'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='32' font-weight='bold'%3E${safeText}%3C/text%3E%3C/svg%3E`;
+        }
+
+        // Format currency in THB
+        function formatCurrency(amount) {
+            return '฿' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        // ==========================================
+        // 4. INITIALIZATION & LANGUAGE SWITCHER
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            // Set default travel date to tomorrow
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 7);
+            document.getElementById('travel-date').value = tomorrow.toISOString().split('T')[0];
+
+            // Pre-select 1 popular item so user sees how cart works immediately
+            cart.push('jp-1');
+
+            setLanguage('th');
+            lucide.createIcons();
+        });
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang;
+
+            // Update Header Language Buttons
+            ['th', 'en', 'zh'].forEach(l => {
+                const btn = document.getElementById(`lang-btn-${l}`);
+                const modalBtn = document.getElementById(`modal-lang-${l}`);
+                if (l === lang) {
+                    btn.className = "px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-1 bg-white text-brand-600 shadow-sm";
+                    if (modalBtn) modalBtn.className = "px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-white text-brand-600 shadow-sm";
+                } else {
+                    btn.className = "px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-1 text-slate-600 hover:text-slate-900";
+                    if (modalBtn) modalBtn.className = "px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900";
+                }
+            });
+
+            // Translate Static UI Elements
+            const t = translations[lang];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (t[key]) {
+                    if (key === 'companyAddress') {
+                        el.innerHTML = t[key].replace(/\n/g, '<br>');
+                    } else {
+                        el.textContent = t[key];
+                    }
+                }
+            });
+
+            // Translate Placeholders
+            document.getElementById('search-input').placeholder = t.searchPlaceholder;
+            document.getElementById('cust-name').placeholder = t.custNamePlaceholder;
+            document.getElementById('cust-email').placeholder = t.custEmailPlaceholder;
+            document.getElementById('cust-phone').placeholder = t.custPhonePlaceholder;
+
+            // Re-render Dynamic Views
+            renderCategoryTabs();
+            renderDestinations();
+            renderCart();
+
+            // Re-render Receipt if it exists
+            if (lastReceiptData) {
+                renderReceiptContent(lastReceiptData);
+            }
+        }
+
+        // ==========================================
+        // 5. CATALOG FILTERING & RENDERING
+        // ==========================================
+        function renderCategoryTabs() {
+            const container = document.getElementById('category-tabs');
+            const cats = translations[currentLang].categories;
+            const keys = ['all', 'china', 'th_sea', 'th_north', 'hongkong', 'korea', 'japan'];
+
+            container.innerHTML = keys.map(key => {
+                const isActive = selectedCategory === key;
+                const activeClasses = isActive
+                    ? 'bg-brand-600 text-white shadow-sm shadow-brand-500/20'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80';
+                return `
+                    <button onclick="selectCategory('${key}')" class="whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${activeClasses}">
+                        ${cats[key]}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCategory(cat) {
+            selectedCategory = cat;
+            renderCategoryTabs();
+            renderDestinations();
+        }
+
+        function handleSearch(val) {
+            searchQuery = val.trim().toLowerCase();
+            renderDestinations();
+        }
+
+        function renderDestinations() {
+            const grid = document.getElementById('destinations-grid');
+            const t = translations[currentLang];
+
+            const filtered = destinationsData.filter(item => {
+                const matchCat = selectedCategory === 'all' || item.category === selectedCategory;
+                if (!matchCat) return false;
+                if (!searchQuery) return true;
+
+                // Search across all 3 languages + country name
+                const matchName = item.name.th.toLowerCase().includes(searchQuery) ||
+                                  item.name.en.toLowerCase().includes(searchQuery) ||
+                                  item.name.zh.toLowerCase().includes(searchQuery);
+                const matchCountry = t.countryNames[item.category].toLowerCase().includes(searchQuery);
+                return matchName || matchCountry;
+            });
+
+            document.getElementById('results-count').textContent = t.showingCount.replace('{count}', filtered.length);
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center">
+                        <i data-lucide="map-pin-off" class="w-10 h-10 text-slate-300 mx-auto mb-3"></i>
+                        <p class="text-slate-500 font-medium">ไม่พบสถานที่ท่องเที่ยวที่ค้นหา / No destinations found</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            grid.innerHTML = filtered.map(item => {
+                const isSelected = cart.includes(item.id);
+                const cityName = item.name[currentLang];
+                const countryName = t.countryNames[item.category];
+                const descText = item.desc[currentLang];
+
+                return `
+                    <div class="group bg-white rounded-2xl border ${isSelected ? 'border-brand-500 ring-2 ring-brand-500/15' : 'border-slate-200/80'} overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col">
+                        <!-- Image Header -->
+                        <div class="relative h-44 overflow-hidden bg-slate-200">
+                            <img src="${item.img}" alt="${cityName}" loading="lazy"
+                                onerror="this.onerror=null; this.src='${getFallbackSvg(cityName)}';"
+                                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                            <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent"></div>
+                            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-900/70 backdrop-blur-md text-white text-[11px] font-medium">
+                                ${countryName}
+                            </span>
+                            <div class="absolute bottom-3 left-3 right-3 flex items-end justify-between text-white">
+                                <h4 class="font-bold text-lg leading-tight drop-shadow">${cityName}</h4>
+                            </div>
+                        </div>
+
+                        <!-- Card Body -->
+                        <div class="p-4 flex-1 flex flex-col justify-between gap-4">
+                            <p class="text-xs text-slate-500 line-clamp-2 leading-relaxed">${descText}</p>
+
+                            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                                <div>
+                                    <span class="text-base font-bold text-slate-900">${formatCurrency(item.price)}</span>
+                                    <span class="text-[11px] text-slate-400">${t.perPerson}</span>
+                                </div>
+
+                                <button onclick="toggleCartItem('${item.id}')"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+                                        isSelected
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200'
+                                        : 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm'
+                                    }">
+                                    <i data-lucide="${isSelected ? 'check' : 'plus'}" class="w-3.5 h-3.5"></i>
+                                    <span>${isSelected ? t.addedToTrip : t.addToTrip}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 6. CART & BOOKING CALCULATIONS
+        // ==========================================
+        function toggleCartItem(id) {
+            const idx = cart.indexOf(id);
+            const item = destinationsData.find(d => d.id === id);
+            if (idx > -1) {
+                cart.splice(idx, 1);
+            } else {
+                cart.push(id);
+                if (item) {
+                    const msg = translations[currentLang].toastAdded.replace('{city}', item.name[currentLang]);
+                    showToast(msg, 'info');
+                }
+            }
+            renderDestinations();
+            renderCart();
+        }
+
+        function clearCart() {
+            cart = [];
+            renderDestinations();
+            renderCart();
+        }
+
+        function updateTravelers(delta) {
+            const next = Math.max(1, Math.min(50, travelers + delta));
+            travelers = next;
+            document.getElementById('travelers-input').value = travelers;
+            renderCart();
+        }
+
+        function setTravelers(val) {
+            const parsed = parseInt(val, 10);
+            travelers = isNaN(parsed) || parsed < 1 ? 1 : Math.min(50, parsed);
+            document.getElementById('travelers-input').value = travelers;
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items-container');
+            const clearBtn = document.getElementById('clear-cart-btn');
+            const t = translations[currentLang];
+
+            document.getElementById('cart-count-pill').textContent = cart.length;
+            document.getElementById('mobile-cart-badge').textContent = cart.length;
+
+            if (cart.length === 0) {
+                clearBtn.classList.add('hidden');
+                container.innerHTML = `
+                    <div class="text-center py-6 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <i data-lucide="compass" class="w-7 h-7 text-slate-300 mx-auto mb-1.5"></i>
+                        <p class="text-xs font-semibold text-slate-600">${t.emptyCartTitle}</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">${t.emptyCartDesc}</p>
+                    </div>
+                `;
+                updateSummaryTotals(0);
+                lucide.createIcons();
+                return;
+            }
+
+            clearBtn.classList.remove('hidden');
+            let subtotal = 0;
+
+            container.innerHTML = cart.map(id => {
+                const item = destinationsData.find(d => d.id === id);
+                if (!item) return '';
+                const lineTotal = item.price * travelers;
+                subtotal += lineTotal;
+
+                return `
+                    <div class="flex items-center justify-between gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200/70">
+                        <img src="${item.img}" alt="${item.name[currentLang]}"
+                            onerror="this.onerror=null; this.src='${getFallbackSvg(item.name[currentLang])}';"
+                            class="w-11 h-11 rounded-lg object-cover shrink-0">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-bold text-slate-800 truncate">${item.name[currentLang]}</p>
+                            <p class="text-[11px] text-slate-500">${formatCurrency(item.price)} × ${travelers} ${t.paxUnit}</p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-xs font-bold text-brand-600">${formatCurrency(lineTotal)}</p>
+                            <button onclick="toggleCartItem('${item.id}')" class="text-[10px] text-rose-500 hover:underline">ลบ / Remove</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateSummaryTotals(subtotal);
+            lucide.createIcons();
+        }
+
+        function updateSummaryTotals(subtotal) {
+            const vat = subtotal * 0.07;
+            const total = subtotal + vat;
+
+            document.getElementById('summary-subtotal').textContent = formatCurrency(subtotal);
+            document.getElementById('summary-vat').textContent = formatCurrency(vat);
+            document.getElementById('summary-total').textContent = formatCurrency(total);
+        }
+
+        function scrollToCheckout() {
+            document.getElementById('checkout-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // ==========================================
+        // 7. PAYMENT PROCESSING & RECEIPT GENERATION
+        // ==========================================
+        function processPayment() {
+            const t = translations[currentLang];
+
+            if (cart.length === 0) {
+                showToast(t.errEmptyCart, 'error');
+                return;
+            }
+
+            const custName = document.getElementById('cust-name').value.trim();
+            const custEmail = document.getElementById('cust-email').value.trim() || 'guest@horizontravel.com';
+            const custPhone = document.getElementById('cust-phone').value.trim() || '-';
+            const travelDate = document.getElementById('travel-date').value;
+
+            if (!custName || !travelDate) {
+                showToast(t.errMissingInfo, 'error');
+                if (!custName) document.getElementById('cust-name').focus();
+                return;
+            }
+
+            const paymentRadio = document.querySelector('input[name="payment_method"]:checked');
+            const paymentMethodKey = paymentRadio ? paymentRadio.value : 'credit_card';
+
+            // Build snapshot of selected items
+            const itemsSnapshot = cart.map(id => destinationsData.find(d => d.id === id)).filter(Boolean);
+            const subtotal = itemsSnapshot.reduce((sum, item) => sum + (item.price * travelers), 0);
+            const vat = subtotal * 0.07;
+            const total = subtotal + vat;
+
+            // Generate Receipt Number & Timestamp
+            const now = new Date();
+            const randomDigits = Math.floor(1000 + Math.random() * 9000);
+            const receiptNo = `HZ-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${randomDigits}`;
+
+            lastReceiptData = {
+                receiptNo,
+                issueTimestamp: now,
+                custName,
+                custEmail,
+                custPhone,
+                travelDate,
+                travelers,
+                paymentMethodKey,
+                items: itemsSnapshot,
+                subtotal,
+                vat,
+                total
+            };
+
+            // Show "View Last Receipt" button on main page
+            document.getElementById('reopen-receipt-btn').classList.remove('hidden');
+
+            renderReceiptContent(lastReceiptData);
+            openReceiptModal();
+            showToast(t.toastPaid, 'success');
+        }
+
+        function renderReceiptContent(data) {
+            const t = translations[currentLang];
+
+            // Format dates according to active language
+            const localeMap = { th: 'th-TH', en: 'en-US', zh: 'zh-CN' };
+            const activeLocale = localeMap[currentLang];
+
+            const formattedIssueDate = data.issueTimestamp.toLocaleDateString(activeLocale, {
+                year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+
+            const travelDateObj = new Date(data.travelDate + 'T00:00:00');
+            const formattedTravelDate = travelDateObj.toLocaleDateString(activeLocale, {
+                year: 'numeric', month: 'long', day: 'numeric'
+            });
+
+            // Populate Header & Meta
+            document.getElementById('rec-number').textContent = data.receiptNo;
+            document.getElementById('rec-issue-date').textContent = formattedIssueDate;
+            document.getElementById('rec-cust-name').textContent = data.custName;
+            document.getElementById('rec-cust-email').textContent = data.custEmail;
+            document.getElementById('rec-cust-phone').textContent = data.custPhone;
+            document.getElementById('rec-travel-date').textContent = formattedTravelDate;
+            document.getElementById('rec-travelers').textContent = `${data.travelers} ${t.paxUnit}`;
+            document.getElementById('rec-payment-method').textContent = t.payMethodNames[data.paymentMethodKey];
+
+            // Populate Items Table with Thumbnails
+            const tbody = document.getElementById('rec-items-tbody');
+            tbody.innerHTML = data.items.map((item, idx) => {
+                const lineAmount = item.price * data.travelers;
+                const cityName = item.name[currentLang];
+                const countryName = t.countryNames[item.category];
+                const descText = item.desc[currentLang];
+
+                return `
+                    <tr>
+                        <td class="py-3.5 pr-2 text-slate-400 font-medium align-top">${idx + 1}</td>
+                        <td class="py-3.5 px-2">
+                            <div class="flex items-center gap-3">
+                                <img src="${item.img}" alt="${cityName}"
+                                    onerror="this.onerror=null; this.src='${getFallbackSvg(cityName)}';"
+                                    class="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0">
+                                <div>
+                                    <div class="font-bold text-slate-900">${cityName} <span class="text-xs font-normal text-slate-500">(${countryName})</span></div>
+                                    <div class="text-xs text-slate-500 mt-0.5">${descText}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-2 text-right text-slate-700 align-middle">${formatCurrency(item.price)}</td>
+                        <td class="py-3.5 px-2 text-center text-slate-700 align-middle">${data.travelers}</td>
+                        <td class="py-3.5 pl-2 text-right font-semibold text-slate-900 align-middle">${formatCurrency(lineAmount)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Populate Totals
+            document.getElementById('rec-subtotal').textContent = formatCurrency(data.subtotal);
+            document.getElementById('rec-vat').textContent = formatCurrency(data.vat);
+            document.getElementById('rec-total').textContent = formatCurrency(data.total);
+        }
+
+        function openReceiptModal() {
+            const modal = document.getElementById('receipt-modal');
+            modal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+            lucide.createIcons();
+        }
+
+        function closeReceiptModal() {
+            const modal = document.getElementById('receipt-modal');
+            modal.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+
+        // ==========================================
+        // 8. CUSTOM TOAST MESSAGE BOX (NO ALERT())
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-500'
+            };
+
+            const icons = {
+                info: 'info',
+                success: 'check-circle',
+                error: 'alert-circle'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type]}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type]}" class="w-4 h-4 shrink-0"></i>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
